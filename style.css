@@ -1,0 +1,4 @@
+:root{color-scheme:dark}
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{display:block;touch-action:none;cursor:none;opacity:0}
+#hint{position:fixed;left:24px;right:24px;top:calc(20px + env(safe-area-inset-top,0px));text-align:center;font:italic 500 18px "Cormorant Garamond",Georgia,serif;color:#a2927a;pointer-events:none;transition:opacity 1.5s}
