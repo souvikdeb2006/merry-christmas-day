@@ -169,12 +169,17 @@ const proxy=new THREE.Mesh(new THREE.ConeGeometry(1.5,4.4,12),new THREE.MeshBasi
 let reading=false,on=false,darkUntil=0,handK=0,sw_=false,lamps=0,fp=-1,fire=0,fArmed=true;
 function px(v){const q=v.clone().project(cam);return Math.hypot((q.x+1)/2*innerWidth-ptr.x,(1-q.y)/2*innerHeight-ptr.y)}
 function flip(){sw_=!sw_;rocker.rotation.x=sw_?-.25:.25}
-function move(e){if(!awake)return;if(performance.now()>darkUntil){on=true;hint.style.opacity=0}ptr.x=e.clientX;ptr.y=e.clientY-(e.pointerType==='touch'?46:0)}
+function move(e){if(!awake)return;if(on)hint.style.opacity=0;ptr.x=e.clientX;ptr.y=e.clientY-(e.pointerType==='touch'?46:0)}
 addEventListener('pointermove',move);
-addEventListener('pointerdown',e=>{if(!awake){if(e.timeStamp-tapT<400&&Math.hypot(e.clientX-tapX,e.clientY-tapY)<40)wake(e);tapT=e.timeStamp;tapX=e.clientX;tapY=e.clientY;return}move(e);ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);ptr.x=e.clientX;ptr.y=e.clientY;const near=px(plate.position)<34;move(e);if(near||px(plate.position)<34){flip();return}reading=!reading&&Math.max(level,fire)>.3&&ray.intersectObject(card).length>0});
-addEventListener('keydown',e=>{if(!awake){if(e.key==='Enter')wake();else return}if(performance.now()>darkUntil)on=true;const d={ArrowLeft:[-30,0],ArrowRight:[30,0],ArrowUp:[0,-30],ArrowDown:[0,30]}[e.key];if(d){ptr.x+=d[0];ptr.y+=d[1]}if(e.key==='Enter'){if(px(plate.position)<40)flip();else reading=!reading&&Math.max(level,fire)>.3}});
+addEventListener('pointerdown',e=>{if(!awake){if(e.timeStamp-tapT<400&&Math.hypot(e.clientX-tapX,e.clientY-tapY)<40)wake(e);tapT=awake?-999:e.timeStamp;tapX=e.clientX;tapY=e.clientY;return}
+if(e.timeStamp-tapT<400&&Math.hypot(e.clientX-tapX,e.clientY-tapY)<40){tapT=-999;move(e);strike();return}tapT=e.timeStamp;tapX=e.clientX;tapY=e.clientY;move(e);ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);ptr.x=e.clientX;ptr.y=e.clientY;const near=px(plate.position)<34;move(e);if(near||px(plate.position)<34){flip();return}reading=!reading&&Math.max(level,fire)>.3&&ray.intersectObject(card).length>0});
+addEventListener('keydown',e=>{if(!awake){if(e.key==='Enter'){wake();strike()}return}const d={ArrowLeft:[-30,0],ArrowRight:[30,0],ArrowUp:[0,-30],ArrowDown:[0,30]}[e.key];if(d){ptr.x+=d[0];ptr.y+=d[1]}if(e.key==='Enter'){if(px(plate.position)<40)flip();else if(Math.max(level,fire)>.3&&(reading||px(card.getWorldPosition(V(0,0,0)))<80))reading=!reading;else strike()}});
 let sp=1,awake=false,tapT=-999,tapX=0,tapY=0;
-function wake(e){awake=true;R.domElement.style.opacity=1;hint.textContent='Carry your light to the candle.';if(e){on=true;ptr.x=e.clientX;ptr.y=e.clientY}}
+function wake(e){awake=true;R.domElement.style.opacity=1;hint.textContent='Carry your light to the candle.';if(e){ptr.x=e.clientX;ptr.y=e.clientY;strike()}}
+/* the light is a match: one strike, about 4.5 s, used up once it lights something */
+const MATCH=4500;let struck=0,snap=false;
+function strike(){const now=performance.now();if(on||now<darkUntil)return;on=true;struck=now;snap=armed=fArmed=true;hint.style.opacity=0}
+function douse(){on=false;handK=0}
 function resize(){const a=innerWidth/innerHeight;R.setSize(innerWidth,innerHeight);cam.aspect=a;cam.fov=2*Math.atan(Math.max(.4,.42/a))*180/Math.PI;cam.position.set(0,3.7,9);cam.lookAt(0,2.55,-2);cam.updateProjectionMatrix();cam.updateMatrixWorld();sp=Math.min(1,Math.max(.4,(a-.3)/1.2));tree.position.set(-3.3-4.5*(sp-.4),0,-4);letter.position.set(3.45+4.25*(sp-.4),0,-4);letter.rotation.y=-.1-.2*sp}
 addEventListener('resize',resize);resize();
 
@@ -183,10 +188,11 @@ let lit=-1,armed=true,level=0,h=1.15,last=0,emit=0,since=0;
 const home={p:card.position.clone(),q:card.quaternion.clone()};
 function frame(ms){const t=ms/1000,dt=Math.min(.05,t-last);last=t;
 const wick=V(0,TY+.06+h+.05,CZ),sw=wick.clone().project(cam),dist=Math.hypot((sw.x+1)/2*innerWidth-ptr.x,(1-sw.y)/2*innerHeight-ptr.y);
-if(lit<0&&on&&armed&&dist<34){lit=t;since=0}
+if(on&&ms-struck>MATCH){on=false;if(lit<0&&fp<0){hint.textContent='Double-tap to strike a new light.';hint.style.opacity=1}}
+if(lit<0&&on&&armed&&dist<34){lit=t;since=0;douse()}
 /* fireplace: strike a match on the logs; burns 45 s */
 letter.updateMatrixWorld();const logs=px(letter.localToWorld(V(0,.7,.2)));
-if(fp<0&&on&&fArmed&&logs<40){fp=t;fArmed=false}if(logs>90)fArmed=true;
+if(fp<0&&on&&fArmed&&logs<40){fp=t;fArmed=false;douse()}if(logs>90)fArmed=true;
 let match=0;if(fp>=0){const f=t-fp;match=Math.max(0,1-f/.9);fire=Math.min(1,f/3.5)*Math.min(1,Math.max(0,(45-f)/6));if(f>=45){fp=-1;fire=0}}
 const flick=1+Math.sin(t*11)*.06+Math.sin(t*23)*.04;
 fireMat.uniforms.t.value=t;fireMat.uniforms.a.value=fire;blaze.scale.y=.45+.55*fire;blaze.position.y=.45+.68*blaze.scale.y;
@@ -218,8 +224,8 @@ for(const s of smoke){const u=s.userData;if((u.l+=dt)<3){s.position.y+=dt*.55;s.
 ray.setFromCamera({x:ptr.x/innerWidth*2-1,y:1-ptr.y/innerHeight*2},cam);
 const hit=ray.intersectObjects(solids)[0];
 if(hit)goal.copy(hit.point).addScaledVector(ray.ray.direction,-.8);
-hitAt.lerp(goal,Math.min(1,dt*14));hand.position.copy(hitAt);handK=on&&age<14.5?Math.min(1,handK+dt*2):age>=0?Math.max(0,handK-dt*2):0;hand.intensity=handK*(1.05+Math.sin(t*11)*.06);
-ember.position.copy(ray.ray.origin).addScaledVector(ray.ray.direction,3);ember.material.opacity=.85*handK*(match?0:1);if(match){ember.material.opacity=match;ember.position.copy(letter.localToWorld(V(0,.7,.6)))}ember.material.depthTest=false;if(lit>=0&&dist<90)ember.material.opacity=0;ember.scale.set(.06,.1,1);
+hitAt.lerp(goal,snap?1:Math.min(1,dt*14));snap=false;hand.position.copy(hitAt);const left=on?Math.min(1,(MATCH-(ms-struck))/1200):0;handK=on?Math.min(1,handK+dt*5):Math.max(0,handK-dt*4);hand.intensity=handK*(on?.35+.65*left:1)*(1.05+Math.sin(t*11)*.06);
+ember.position.copy(ray.ray.origin).addScaledVector(ray.ray.direction,3);ember.material.opacity=.85*handK*(on?.35+.65*left:1)*(match?0:1);if(match){ember.material.opacity=match;ember.position.copy(letter.localToWorld(V(0,.7,.6)))}ember.material.depthTest=false;if(lit>=0&&dist<90)ember.material.opacity=0;ember.scale.set(.06,.1,1);
 /* tap the card to hold it up and read it */
 letter.updateMatrixWorld();
 let pos=home.p,rot=home.q,sc=1;
